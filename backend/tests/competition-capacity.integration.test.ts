@@ -148,6 +148,23 @@ function actorDeClub(clubId: string) {
   return { userId: SIMPLE.userId, isAdmin: false, scope: { kind: "club" as const, clubId }, canRegisterPostClose: false };
 }
 
+/**
+ * Club de las pruebas de concurrencia, con sigla y usuario ÚNICOS en todo el archivo.
+ *
+ * Antes la sigla era `C` + un número al azar de 100 a 999 y el usuario salía de ella
+ * (`club_c###`): con cinco clubes en la misma prueba (la limpieza es por prueba, no entre
+ * las vueltas de un bucle) dos podían coincidir, y `clubs_username_unique_active` rechazaba el
+ * alta. Un contador que no se reinicia no puede repetirse. La sigla respeta la regla de la
+ * aplicación —hasta 5 letras y números— y el usuario, la de 4 a 30 caracteres.
+ */
+let contadorClubCarrera = 0;
+async function crearClubDeCarrera() {
+  contadorClubCarrera++;
+  const sigla = `CR${String(contadorClubCarrera).padStart(3, "0")}`;
+  if (!/^[A-Z0-9]{1,5}$/.test(sigla)) throw new Error(`Sigla de prueba fuera de la regla de 5 caracteres: ${sigla}`);
+  return createClub(`Club Carrera ${contadorClubCarrera}`, sigla);
+}
+
 let contadorRun = 10_000_000;
 async function crearNadadora(clubId: string, nombre: string) {
   contadorRun++;
@@ -884,7 +901,7 @@ describe("concurrencia de la REAPERTURA frente a una inscripción post-cierre", 
   async function prepararCasiLlena() {
     // Cupo 1 con una inscrita: se cierra sola por cupo.
     const montaje = await montarCompetencia({ maxSwimmers: 1 });
-    const club = await createClub(`Club Carrera ${Math.random().toString(36).slice(2, 6)}`, `C${Math.floor(Math.random() * 900 + 100)}`);
+    const club = await crearClubDeCarrera();
     const primera = await crearNadadora(club.id, "Primera");
     await registrationsService.createRegistration(
       { competitionEventId: montaje.ceIndividual.id, personId: primera.id, clubId: club.id },
