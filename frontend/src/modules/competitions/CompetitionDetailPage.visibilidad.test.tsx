@@ -229,7 +229,7 @@ describe("guardar sin tocar las fechas no las mueve", () => {
     expect(guardada.registrationEndAt).toBe(FIN);
   });
 
-  it("EDITAR una fecha a propósito sigue funcionando: viaja solo la que se cambió, tal como se escribió", async () => {
+  it("EDITAR una fecha a propósito sigue funcionando: viaja solo la que se cambió, como instante de la hora de Santiago", async () => {
     servidorConMemoria();
     montar();
     await abrirEdicion();
@@ -239,7 +239,8 @@ describe("guardar sin tocar las fechas no las mueve", () => {
     fireEvent.click(screen.getByRole("button", { name: /Guardar/i }));
     await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
     const solo = update.mock.calls[0]![1] as Record<string, unknown>;
-    expect(solo.registrationEndAt).toBe("2030-04-01T10:30");
+    // 10:30 del 01-04-2030 en Santiago, todavía en horario de verano (UTC−3).
+    expect(solo.registrationEndAt).toBe("2030-04-01T13:30:00.000Z");
     expect(solo.registrationStartAt, "el inicio no se tocó").toBeUndefined();
     expect(inicio).toBeTruthy();
   });
@@ -254,7 +255,7 @@ describe("guardar sin tocar las fechas no las mueve", () => {
     fireEvent.change(fin!, { target: { value: "2030-04-01T10:30" } });
     fireEvent.click(screen.getByRole("button", { name: /Guardar/i }));
     await waitFor(() => expect(update).toHaveBeenCalledTimes(1));
-    expect(update.mock.calls[0]![1]).toMatchObject({ registrationStartAt: "2030-03-05T08:00", registrationEndAt: "2030-04-01T10:30" });
+    expect(update.mock.calls[0]![1]).toMatchObject({ registrationStartAt: "2030-03-05T11:00:00.000Z", registrationEndAt: "2030-04-01T13:30:00.000Z" });
   });
 
   it("escribir una fecha y volver al valor original equivale a no tocarla", async () => {

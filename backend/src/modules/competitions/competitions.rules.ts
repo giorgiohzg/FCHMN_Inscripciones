@@ -5,6 +5,8 @@
  * tanto de forma perezosa (al leer una competencia) como desde un futuro
  * job programado, sin duplicar lógica.
  */
+import { formatearInstanteSantiago } from "../../shared/horaNegocio.util";
+
 export type CompetitionStatus =
   | "draft"
   | "scheduled"
@@ -192,7 +194,7 @@ export function evaluateReopenRegistrations(
     return {
       allowed: false,
       reason:
-        `El periodo de inscripción terminó el ${registrationEndAt.toISOString().slice(0, 10)}. ` +
+        `El periodo de inscripción terminó el ${formatearInstanteSantiago(registrationEndAt)} (hora de Santiago). ` +
         "Extienda la fecha de fin de inscripción antes de reabrir." +
         (closeReason === "schedule" ? " Fue justamente el vencimiento de esa fecha lo que la cerró." : ""),
     };

@@ -2,15 +2,59 @@ import { z } from "zod";
 import { uuidField } from "../../shared/uuid.schema";
 import { listaAcotada } from "../../shared/listaAcotada";
 import { LIMITES_LISTAS } from "../../shared/limites-listas";
+import { horaSantiagoAInstante } from "../../shared/horaNegocio.util";
 
 const MENSAJE_MAXIMO_CATEGORIAS = `Se admiten como máximo ${LIMITES_LISTAS.categoriasPorPrueba} categorías por prueba`;
+
+/** Instante con zona explícita: `Z` o `±HH:MM` al final de una fecha y hora ISO. */
+const INSTANTE_CON_ZONA = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2}(?:\.\d{1,9})?)?(?:Z|[+-]\d{2}:\d{2})$/i;
+const FECHA_SOLA = /^\d{4}-\d{2}-\d{2}$/;
+
+/**
+ * Fecha y hora de INSCRIPCIÓN (inicio o fin). Reemplaza a `z.coerce.date`, que interpretaba un
+ * texto sin zona con la zona del PROCESO (UTC en Render) y desplazaba la hora escrita.
+ *
+ *   - Con zona explícita (`…Z`, `…-03:00`): es un instante y se toma tal cual.
+ *   - Sin zona (`2026-12-19T20:01`, lo que da `<input type="datetime-local">`): es hora de reloj
+ *     de America/Santiago, con su horario de verano. Una hora que no existe por el cambio de
+ *     horario se rechaza.
+ *   - Solo la fecha (`2026-12-19`): las 00:00 de ese día en Santiago.
+ *   - Un `Date` (llamadas internas): tal cual.
+ */
+function instanteDeInscripcion(mensaje: string) {
+  return z.union([z.date(), z.string()], { error: mensaje }).transform((valor, ctx): Date => {
+    if (valor instanceof Date) {
+      if (!Number.isNaN(valor.getTime())) return valor;
+      ctx.issues.push({ code: "custom", message: mensaje, input: valor });
+      return z.NEVER;
+    }
+    const texto = valor.trim();
+    if (INSTANTE_CON_ZONA.test(texto)) {
+      const d = new Date(texto);
+      if (!Number.isNaN(d.getTime())) return d;
+      ctx.issues.push({ code: "custom", message: mensaje, input: valor });
+      return z.NEVER;
+    }
+    const conversion = horaSantiagoAInstante(FECHA_SOLA.test(texto) ? `${texto}T00:00` : texto);
+    if (conversion.ok) return conversion.instante;
+    ctx.issues.push({
+      code: "custom",
+      message:
+        conversion.motivo === "inexistente"
+          ? `${mensaje}: esa hora no existe en Santiago por el cambio al horario de verano. Elija otra hora.`
+          : mensaje,
+      input: valor,
+    });
+    return z.NEVER;
+  });
+}
 
 export const competitionCreateSchema = z
   .object({
     name: z.string().trim().min(3, "El nombre de la competencia es obligatorio"),
     description: z.string().trim().optional(),
-    registrationStartAt: z.coerce.date({ error: "Fecha de inicio de inscripción inválida" }),
-    registrationEndAt: z.coerce.date({ error: "Fecha de fin de inscripción inválida" }),
+    registrationStartAt: instanteDeInscripcion("Fecha de inicio de inscripción inválida"),
+    registrationEndAt: instanteDeInscripcion("Fecha de fin de inscripción inválida"),
     ageCutoffDate: z.coerce.date({ error: "Fecha de corte de edad inválida" }),
     // Con Zod 3 el mensaje del esquema también cubría a `.int()` (que no trae el suyo); en Zod 4 hay que darlo explícitamente.
     maxIndividualEventsPerSwimmer: z.coerce
@@ -64,8 +108,9 @@ export const competitionUpdateSchema = z
   .object({
     name: z.string().trim().min(3).optional(),
     description: z.string().trim().optional(),
-    registrationStartAt: z.coerce.date().optional(),
-    registrationEndAt: z.coerce.date().optional(),
+    // Omitidas = no se tocan: el instante guardado se conserva exacto.
+    registrationStartAt: instanteDeInscripcion("Fecha de inicio de inscripción inválida").optional(),
+    registrationEndAt: instanteDeInscripcion("Fecha de fin de inscripción inválida").optional(),
     ageCutoffDate: z.coerce.date().optional(),
     maxIndividualEventsPerSwimmer: z.coerce.number().int().min(1).optional(),
     maxRelayEventsPerSwimmerPerSession: z.coerce.number().int().min(0).optional(),
@@ -119,8 +164,8 @@ export type CompetitionListQuery = z.infer<typeof competitionListQuerySchema>;
 export const duplicateCompetitionSchema = z
   .object({
     name: z.string().trim().min(3, "El nombre de la nueva competencia es obligatorio"),
-    registrationStartAt: z.coerce.date(),
-    registrationEndAt: z.coerce.date(),
+    registrationStartAt: instanteDeInscripcion("Fecha de inicio de inscripción inválida"),
+    registrationEndAt: instanteDeInscripcion("Fecha de fin de inscripción inválida"),
     ageCutoffDate: z.coerce.date().optional(), // si se omite, se copia de la competencia original
     maxIndividualEventsPerSwimmer: z.coerce.number().int().min(1).optional(), // si se omite, se copia de la original
     maxRelayEventsPerSwimmerPerSession: z.coerce.number().int().min(0).optional(), // si se omite, se copia de la original

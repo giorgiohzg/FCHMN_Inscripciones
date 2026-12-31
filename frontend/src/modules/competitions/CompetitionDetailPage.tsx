@@ -14,6 +14,7 @@ import { parseMaxSwimmersPerClub } from "./maxSwimmersPerClub";
 import { useCatalogsApi, type EventItem, type Category, type CategoryGroup } from "../catalogs/catalogsApi";
 import { formatEventLabel } from "../../shared/eventLabel";
 import { formatCalendarDate } from "../../shared/calendarDate";
+import { convertirHorasDeInscripcion, formatearInstanteSantiago, instanteAHoraSantiago } from "../../shared/horaSantiago";
 import { sortBySessionTypeName } from "../../shared/sessionOrder";
 import { CircledNumber } from "../../shared/CircledNumber";
 import { usePoolsApi, type Pool } from "../pools/poolsApi";
@@ -80,10 +81,9 @@ export function CompetitionDetailPage() {
   // Aviso tras GUARDAR la activación: cuántos equipos confirmados no cumplen (el servidor lo recalcula al guardar).
   const [avisoActivacion, setAvisoActivacion] = useState<number | null>(null);
   /**
-   * Las dos fechas tal como las dejó `load` en el formulario (recortadas a
-   * `AAAA-MM-DDTHH:mm`, sin zona horaria). Sirven para saber si el usuario las TOCÓ:
-   * ese texto no es el instante guardado, así que reenviarlo sin cambios lo
-   * reinterpreta en la zona del servidor y desplaza la fecha.
+   * Las dos fechas tal como las dejó `load` en el formulario (`AAAA-MM-DDTHH:mm` en hora de
+   * Santiago). Sirven para saber si el usuario las TOCÓ: si no, no se envían y el servidor
+   * conserva el instante guardado exacto, segundos incluidos.
    */
   const fechasIniciales = useRef({ registrationStartAt: "", registrationEndAt: "" });
   const [capacity, setCapacity] = useState<CompetitionCapacity | null>(null);
@@ -100,12 +100,12 @@ export function CompetitionDetailPage() {
       poolsApi.list(),
     ]);
     setCompetition(c);
-    fechasIniciales.current = { registrationStartAt: c.registrationStartAt.slice(0, 16), registrationEndAt: c.registrationEndAt.slice(0, 16) };
+    const horas = { registrationStartAt: instanteAHoraSantiago(c.registrationStartAt), registrationEndAt: instanteAHoraSantiago(c.registrationEndAt) };
+    fechasIniciales.current = horas;
     setEditForm({
       name: c.name,
       description: c.description ?? "",
-      registrationStartAt: c.registrationStartAt.slice(0, 16),
-      registrationEndAt: c.registrationEndAt.slice(0, 16),
+      ...horas,
       ageCutoffDate: c.ageCutoffDate ? c.ageCutoffDate.slice(0, 10) : "",
       maxIndividualEventsPerSwimmer: c.maxIndividualEventsPerSwimmer !== null ? String(c.maxIndividualEventsPerSwimmer) : "",
       maxRelayEventsPerSwimmerPerSession: String(c.maxRelayEventsPerSwimmerPerSession ?? 1),
@@ -203,17 +203,22 @@ export function CompetitionDetailPage() {
 
   async function handleSaveDetails() {
     setError(null);
+    // Solo se envían las fechas que el usuario modificó, convertidas de hora de Santiago a un
+    // instante UTC explícito. Las que no tocó no viajan: el servidor conserva el instante guardado.
+    const horas = convertirHorasDeInscripcion({
+      inicio: editForm.registrationStartAt !== fechasIniciales.current.registrationStartAt ? editForm.registrationStartAt : null,
+      fin: editForm.registrationEndAt !== fechasIniciales.current.registrationEndAt ? editForm.registrationEndAt : null,
+    });
+    if (!horas.ok) {
+      setError(horas.mensaje);
+      return;
+    }
     try {
       const guardada = await api.update(id!, {
         name: editForm.name,
         description: editForm.description,
-        // Solo se envían las fechas que el usuario modificó: sin esto, guardar CUALQUIER otro
-        // campo (p. ej. la casilla de visibilidad) reenviaba el texto recortado y movía los
-        // instantes guardados. Editar una fecha a propósito sigue funcionando igual.
-        registrationStartAt:
-          editForm.registrationStartAt !== fechasIniciales.current.registrationStartAt ? editForm.registrationStartAt : undefined,
-        registrationEndAt:
-          editForm.registrationEndAt !== fechasIniciales.current.registrationEndAt ? editForm.registrationEndAt : undefined,
+        registrationStartAt: horas.inicio,
+        registrationEndAt: horas.fin,
         ageCutoffDate: editForm.ageCutoffDate || undefined,
         maxIndividualEventsPerSwimmer: editForm.maxIndividualEventsPerSwimmer ? Number(editForm.maxIndividualEventsPerSwimmer) : undefined,
         maxRelayEventsPerSwimmerPerSession:
@@ -354,7 +359,7 @@ export function CompetitionDetailPage() {
       {!editing ? (
         <>
           <p style={{ color: "var(--brand-gray-600)", fontSize: "0.9rem", marginTop: "0.5rem" }}>
-            Inscripciones: {new Date(competition.registrationStartAt).toLocaleString("es-CL")} — {new Date(competition.registrationEndAt).toLocaleString("es-CL")}
+            Inscripciones: {formatearInstanteSantiago(competition.registrationStartAt)} — {formatearInstanteSantiago(competition.registrationEndAt)} (hora de Santiago)
           </p>
           <p style={{ color: "var(--brand-gray-600)", fontSize: "0.9rem" }}>
             Fecha de corte de edad:{" "}
@@ -444,7 +449,7 @@ export function CompetitionDetailPage() {
             </div>
           </div>
           <p style={{ fontSize: "0.78rem", color: "var(--brand-gray-600)", marginTop: "-0.4rem" }}>
-            Estas fechas se pueden modificar en cualquier momento. Si el cambio hace que la fecha de cierre quede en el futuro (o en el pasado), el
+            Fecha y hora de Santiago de Chile. Estas fechas se pueden modificar en cualquier momento. Si el cambio hace que la fecha de cierre quede en el futuro (o en el pasado), el
             estado de la competencia se actualiza automáticamente para reflejarlo.
           </p>
           <label>Fecha de corte para el cálculo de edad de categoría</label>

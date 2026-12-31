@@ -5,6 +5,7 @@ import { useCompetitionsApi, type Competition, type CompetitionStatus } from "./
 import { useSort, sortItems, SortableTh } from "../../shared/sortableTable";
 import { usePoolsApi, type Pool } from "../pools/poolsApi";
 import { useOperacionUnica } from "../../shared/useOperacionUnica";
+import { convertirHorasDeInscripcion, formatearDiaSantiago } from "../../shared/horaSantiago";
 import { advertenciaDeEliminacion, comprobarEstadoDeCompetencia, eliminarYConfirmar, mensajeDeEliminacion, type MensajeDeEliminacion } from "./eliminacionDeCompetencia";
 
 const STATUS_LABELS: Record<CompetitionStatus, string> = {
@@ -137,9 +138,17 @@ export function CompetitionsListPage() {
 
   async function handleCreate() {
     setError(null);
+    // Lo escrito es hora de Santiago; viaja como instante UTC explícito, sin depender de la zona del servidor ni del navegador.
+    const horas = convertirHorasDeInscripcion({ inicio: form.registrationStartAt, fin: form.registrationEndAt });
+    if (!horas.ok) {
+      setError(horas.mensaje);
+      return;
+    }
     try {
       const c = await api.create({
         ...form,
+        registrationStartAt: horas.inicio!,
+        registrationEndAt: horas.fin!,
         maxIndividualEventsPerSwimmer: Number(form.maxIndividualEventsPerSwimmer),
         maxRelayEventsPerSwimmerPerSession: Number(form.maxRelayEventsPerSwimmerPerSession || 1),
         // Vacío = sin cupo. Se envía null, no undefined, para que el campo
@@ -189,6 +198,7 @@ export function CompetitionsListPage() {
               <input type="datetime-local" value={form.registrationEndAt} onChange={(e) => setForm({ ...form, registrationEndAt: e.target.value })} />
             </div>
           </div>
+          <p style={{ fontSize: "0.78rem", color: "var(--brand-gray-600)", marginTop: "-0.4rem" }}>Fecha y hora de Santiago de Chile.</p>
           <label>Fecha de corte para el cálculo de edad de categoría</label>
           <input type="date" value={form.ageCutoffDate} onChange={(e) => setForm({ ...form, ageCutoffDate: e.target.value })} />
           <p style={{ fontSize: "0.78rem", color: "var(--brand-gray-600)", marginTop: "0.2rem" }}>
@@ -332,7 +342,7 @@ export function CompetitionsListPage() {
               <tr key={c.id}>
                 <td><Link to={`/competencias/${c.id}`}>{c.name}</Link></td>
                 <td>
-                  {new Date(c.registrationStartAt).toLocaleDateString("es-CL")} — {new Date(c.registrationEndAt).toLocaleDateString("es-CL")}
+                  {formatearDiaSantiago(c.registrationStartAt)} — {formatearDiaSantiago(c.registrationEndAt)}
                 </td>
                 <td><span className={`badge ${STATUS_BADGE[c.status]}`}>{STATUS_LABELS[c.status]}</span></td>
                 <td>

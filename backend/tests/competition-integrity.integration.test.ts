@@ -371,8 +371,10 @@ describe("la invariante del rango de inscripción vive en el servicio, no solo e
       .then(() => null)
       .catch((e) => e as ValidationError);
 
-    expect(error!.message).toContain("2026-06-10");
-    expect(error!.message).toContain("2026-06-01");
+    // En hora de Santiago (invierno, UTC−4): medianoche UTC del 10-06 son las 20:00 del 09-06.
+    expect(error!.message).toContain("09-06-2026 20:00");
+    expect(error!.message).toContain("31-05-2026 20:00");
+    expect(error!.message).toContain("(hora de Santiago)");
   });
 
   it("ACEPTA un rango válido", async () => {

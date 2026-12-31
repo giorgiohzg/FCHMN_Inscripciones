@@ -97,7 +97,8 @@ describe("evaluateReopenRegistrations — la acción explícita", () => {
     it("se niega y pide extender la fecha", () => {
       const r = reabrir("closed", "manual", VENCIDA, SIN_CUPO);
       expect(r.allowed).toBe(false);
-      expect(r.reason).toMatch(/periodo de inscripción terminó el 2030-01-31/i);
+      // 2030-01-31T00:00Z son las 21:00 del 30 en Santiago (verano, UTC−3): el mensaje da la hora de Chile, no el día UTC.
+      expect(r.reason).toMatch(/periodo de inscripción terminó el 30-01-2030 21:00 \(hora de Santiago\)/i);
       expect(r.reason).toMatch(/Extienda la fecha de fin/i);
     });
 

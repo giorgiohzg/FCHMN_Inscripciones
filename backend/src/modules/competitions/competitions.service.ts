@@ -10,6 +10,7 @@ import { contarEquiposDeRelevoIncumplidores } from "./relay-condition.service";
 import { scopedClubId, type ActorContext as SharedActorContext } from "../../shared/actorContext";
 import { type TxOption } from "../../shared/transaction";
 import { withTranslatedPrismaErrors } from "../../shared/prismaErrors";
+import { formatearInstanteSantiago } from "../../shared/horaNegocio.util";
 import type { CompetitionCreateInput, CompetitionUpdateInput, CompetitionListQuery, DuplicateCompetitionInput } from "./competitions.schemas";
 
 interface ActorContext {
@@ -219,7 +220,7 @@ export async function createCompetition(input: CompetitionCreateInput, actor: Ac
   if (input.registrationEndAt <= input.registrationStartAt) {
     throw new ValidationError(
       `La fecha de fin de inscripción debe ser posterior a la de inicio. Se recibió inicio ` +
-        `${input.registrationStartAt.toISOString().slice(0, 10)} y fin ${input.registrationEndAt.toISOString().slice(0, 10)}.`,
+        `${formatearInstanteSantiago(input.registrationStartAt)} y fin ${formatearInstanteSantiago(input.registrationEndAt)} (hora de Santiago).`,
       { registrationStartAt: input.registrationStartAt, registrationEndAt: input.registrationEndAt }
     );
   }
